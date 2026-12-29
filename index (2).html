@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mochi Christmas Tree</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle at 50% 20%,#1d2a3f,#070a12 75%)}
+  canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="A rotating soft Christmas tree"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+// Fixed seed so the tree looks the same on every visit
+let seed = 11;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const TAU = Math.PI * 2;
+
+function makeSprite(paint) {
+  const s = document.createElement('canvas');
+  s.width = s.height = 128;
+  const g = s.getContext('2d');
+  g.translate(64, 64);
+  paint(g);
+  return s;
+}
+const dot = (g, x, y, r, color) => {
+  g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+};
+function loop(g) {
+  g.strokeStyle = '#e8d39a'; g.lineWidth = 3;
+  g.beginPath(); g.arc(0, -52, 7, 0, TAU); g.stroke();
+}
+
+const bauble = color => makeSprite(g => {
+  loop(g);
+  dot(g, 0, 4, 48, color);
+  const sh = g.createRadialGradient(-18, -14, 3, 0, 4, 50);
+  sh.addColorStop(0, 'rgba(255,255,255,.9)');
+  sh.addColorStop(.35, 'rgba(255,255,255,.1)');
+  sh.addColorStop(1, 'rgba(20,20,50,.35)');
+  dot(g, 0, 4, 48, sh);
+});
+
+const crystal = color => makeSprite(g => {
+  loop(g);
+  const face = (pts, fill) => {
+    g.fillStyle = fill; g.beginPath();
+    pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+    g.fill();
+  };
+  face([[0,-46],[34,0],[0,60],[-34,0]], color);
+  face([[0,-46],[0,60],[-34,0]], 'rgba(255,255,255,.4)');
+  face([[0,-46],[34,0],[0,8],[-34,0]], 'rgba(255,255,255,.25)');
+});
+
+// Glossy, thick 3D "67", pre-rendered at many turning angles.
+// It swings up to about 55 degrees each way, so it never reads backwards.
+const FRAMES = 41, SWING = .95;
+const sixtySeven = ([light, main, dark], hang = true) =>
+  Array.from({length: FRAMES}, (_, i) => {
+    const turn = (i / (FRAMES - 1) * 2 - 1) * SWING;
+    const s = document.createElement('canvas');
+    s.width = s.height = 160;
+    const g = s.getContext('2d');
+    g.translate(80, 80);
+    if (hang) { g.translate(0, 26); loop(g); g.translate(0, -26); }
+    g.font = '900 78px "Arial Black", Arial, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const text = (z, paint) => {
+      g.save();
+      g.translate(Math.sin(turn) * z, 8 - z * .16);
+      g.scale(Math.cos(turn), 1);
+      paint();
+      g.restore();
+    };
+    for (let z = -16; z < 16; z++)          // solid sides, back to front
+      text(z, () => {
+        g.strokeStyle = g.fillStyle = dark; g.lineWidth = 7;
+        g.strokeText('67', 0, 0); g.fillText('67', 0, 0);
+      });
+    text(16, () => {                        // bevelled, shiny front
+      g.strokeStyle = light; g.lineWidth = 7; g.strokeText('67', 0, 0);
+      const shine = g.createLinearGradient(-30, -30, 30, 30);
+      shine.addColorStop(0, light);
+      shine.addColorStop(.35, main);
+      shine.addColorStop(.55, light);
+      shine.addColorStop(.7, main);
+      shine.addColorStop(1, dark);
+      g.fillStyle = shine; g.fillText('67', 0, 0);
+    });
+    return s;
+  });
+
+const glow = color => makeSprite(g => {
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, 62);
+  gr.addColorStop(0, '#fff');
+  gr.addColorStop(.2, color);
+  gr.addColorStop(1, 'rgba(255,230,160,0)');
+  dot(g, 0, 0, 62, gr);
+});
+
+const items = [];
+const add = (x, y, z, r, img) => items.push({x, y, z, r, img});
+const radiusAt = y => 205 * (1 - y / 500) + 6;
+
+// Glowing trunk
+for (let y = 0; y <= 450; y += 5) add(0, y, 0, 9, glow('rgba(240,200,140,.55)'));
+
+// Tiers of 67s
+const numbers = [['#fff3bd', '#ffc83d', '#8a5a0c'], ['#ffd0cb', '#f4564c', '#85201b'],
+  ['#d3fff0', '#35c995', '#0d6349']].map(c => sixtySeven(c));
+[[40,9],[105,8],[170,7],[235,6],[298,5],[356,4],[408,3]].forEach(([y, n], t) => {
+  for (let i = 0; i < n; i++) {
+    const a = i / n * TAU + t * .55;
+    add(Math.cos(a) * radiusAt(y), y, Math.sin(a) * radiusAt(y), 42 - t, numbers[(i + t) % 3]);
+  }
+});
+
+// Baubles and crystals between the tiers
+const colors = ['#f4f1ea', '#7fd8cc', '#f5aac4', '#a9c8f5', '#d9c3b0'];
+const decor = [...colors.map(bauble), ...colors.map(crystal)];
+for (let i = 0; i < 130; i++) {
+  const y = 12 + i / 130 * 440;
+  const a = i * 2.399963, k = .65 + rand() * .42;
+  add(Math.cos(a) * radiusAt(y) * k, y, Math.sin(a) * radiusAt(y) * k,
+      8 + rand() * 6, decor[Math.floor(rand() * decor.length)]);
+}
+
+// Spiral ribbon of light
+const spiral = glow('rgba(255,240,200,.8)');
+for (let i = 0; i < 1500; i++) {
+  const t = i / 1500, y = t * 470, a = t * TAU * 11;
+  const r = radiusAt(y) * 1.1;
+  add(Math.cos(a) * r, y, Math.sin(a) * r, i % 23 ? 2 : 6, spiral);
+}
+// Base rings
+for (const r of [90, 130, 240])
+  for (let i = 0; i < r * 2; i++) {
+    const a = i / (r * 2) * TAU;
+    add(Math.cos(a) * r, -8, Math.sin(a) * r, 2, spiral);
+  }
+// Sparkles inside the tree
+for (let i = 0; i < 420; i++) {
+  const y = rand() * 480, a = rand() * TAU, r = Math.sqrt(rand()) * radiusAt(y);
+  add(Math.cos(a) * r, y, Math.sin(a) * r, 1 + rand() * 2.5, spiral);
+}
+
+add(0, 510, 0, 85, glow('rgba(255,225,140,.45)'));
+// Big 3D "67" topper
+add(0, 515, 0, 100, sixtySeven(['#fff3bd', '#ffc83d', '#8a5a0c'], false));
+
+// Still stars in the sky
+const sky = Array.from({length: 140}, () => [rand(), rand(), rand() * 1.3 + .3]);
+
+let w, h;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  w = window.innerWidth; h = window.innerHeight;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const tilt = .17, cosT = Math.cos(tilt), sinT = Math.sin(tilt), camera = 1200;
+
+function draw(time) {
+  const angle = time * .00035;              // rotation speed
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const scale = Math.min(w / 520, h / 680);
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(255,255,255,.6)';
+  for (const [x, y, r] of sky) ctx.fillRect(x * w, y * h, r, r);
+
+  items.map(o => {
+    const x = o.x * c - o.z * s;
+    const z = o.x * s + o.z * c;
+    const y = o.y - 265;
+    const depth = z * cosT + y * sinT;
+    const p = camera / (camera - depth) * scale;
+    return {o, depth, p, sx: w / 2 + x * p, sy: h / 2 - (y * cosT - z * sinT) * p};
+  })
+  .sort((a, b) => a.depth - b.depth)
+  .forEach(({o, p, sx, sy}) => {
+    const r = o.r * p;
+    let img = o.img;
+    if (Array.isArray(img)) {               // pick the frame for this angle
+      const turn = Math.sin(angle * 2 + Math.atan2(o.x, o.z)) * .5 + .5;
+      img = img[Math.round(turn * (FRAMES - 1))];
+    }
+    ctx.drawImage(img, sx - r, sy - r, r * 2, r * 2);
+  });
+
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
